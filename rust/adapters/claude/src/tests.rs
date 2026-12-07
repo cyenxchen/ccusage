@@ -403,7 +403,7 @@ fn filters_the_project_relative_to_the_discovered_projects_root() {
         "projects/cfg/projects/other/session-2.jsonl": "{}",
     });
     Environment::with_var("CLAUDE_CONFIG_DIR", fixture.path("projects/cfg")).run(|| {
-        let paths = super::claude_paths().unwrap();
+        let paths = super::claude_paths(&crate::cli::SharedArgs::default()).unwrap();
         let mut matching = Vec::new();
         super::visit_usage_files(
             &paths,

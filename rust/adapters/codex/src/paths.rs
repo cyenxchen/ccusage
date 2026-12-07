@@ -1,5 +1,6 @@
 use std::{
     fs,
+    io::{self, Read},
     ops::ControlFlow,
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
@@ -16,7 +17,7 @@ use crate::{
     CodexServiceTier, Result,
     cli::{SharedArgs, home},
     date_range_bounds_ms,
-    fast::FxHashSet,
+    fast::{FxHashMap, FxHashSet},
     resolve_tz,
 };
 
@@ -27,6 +28,17 @@ mod test_support;
 
 pub(super) fn codex_usage_sources() -> Result<Vec<CodexUsageSource>> {
     Ok(codex_usage_sources_from_homes(codex_home_paths()?))
+}
+
+pub(super) fn codex_report_sources(shared: &SharedArgs) -> Result<Vec<CodexUsageSource>> {
+    let remote = &shared.remote;
+    let mut homes = if remote.reads_local() {
+        codex_home_paths()?
+    } else {
+        Vec::new()
+    };
+    homes.extend(roots::directories(remote.roots.codex.iter().cloned()));
+    Ok(codex_usage_sources_from_homes(homes))
 }
 
 fn codex_usage_sources_from_homes(homes: Vec<PathBuf>) -> Vec<CodexUsageSource> {
@@ -229,6 +241,82 @@ fn codex_usage_file_key(source: &CodexUsageSource, file: &Path) -> (PathBuf, Pat
         source.dedupe_scope.clone(),
         uncompressed_rollout_path(relative),
     )
+}
+
+// NOTE(2026-12-02): A mirror keeps files the remote host deleted. When Codex compresses,
+// restores, or archives a rollout it continues in another file with the same dedupe key, and
+// the copy that dedupe prefers can be the stale one. Codex only appends, so the stale copy's
+// contents are a prefix of the newer copy's.
+/// Deletes rollouts in a mirrored Codex home that another copy of the same rollout extends, and
+/// returns a message for each copy that could not be deleted.
+pub fn prune_superseded_rollouts(home: &Path) -> Vec<String> {
+    let diagnostics = Diagnostics::new("codex");
+    let mut copies = FxHashMap::<_, Vec<PathBuf>>::default();
+    for source in codex_usage_sources_from_homes(vec![home.to_path_buf()]) {
+        let _ = visit_files_matching(
+            &source.dir,
+            &is_rollout_file,
+            &mut |path| {
+                copies
+                    .entry(codex_usage_file_key(&source, &path))
+                    .or_default()
+                    .push(path);
+                ControlFlow::Continue(())
+            },
+            &diagnostics,
+        );
+    }
+    let mut failures = Vec::new();
+    for files in copies.values().filter(|files| files.len() > 1) {
+        for file in files {
+            let superseded = files
+                .iter()
+                .any(|other| other != file && is_strict_prefix(file, other).unwrap_or(false));
+            if superseded && let Err(error) = fs::remove_file(file) {
+                failures.push(format!(
+                    "Failed to remove {}, which a newer copy of the rollout replaces: {error}",
+                    file.display()
+                ));
+            }
+        }
+    }
+    failures
+}
+
+fn decoded_rollout(path: &Path) -> io::Result<Box<dyn Read>> {
+    let file = fs::File::open(path)?;
+    if uncompressed_rollout_path(path) == path {
+        Ok(Box::new(io::BufReader::new(file)))
+    } else {
+        Ok(Box::new(zstd::stream::read::Decoder::new(file)?))
+    }
+}
+
+fn is_strict_prefix(prefix: &Path, path: &Path) -> io::Result<bool> {
+    let mut prefix = decoded_rollout(prefix)?;
+    let mut contents = decoded_rollout(path)?;
+    let mut expected = [0_u8; 8192];
+    let mut actual = [0_u8; 8192];
+    loop {
+        let read = fill(&mut prefix, &mut expected)?;
+        if read == 0 {
+            return Ok(fill(&mut contents, &mut actual[..1])? == 1);
+        }
+        if fill(&mut contents, &mut actual[..read])? < read || actual[..read] != expected[..read] {
+            return Ok(false);
+        }
+    }
+}
+
+fn fill(reader: &mut dyn Read, buffer: &mut [u8]) -> io::Result<usize> {
+    let mut filled = 0;
+    while filled < buffer.len() {
+        match reader.read(&mut buffer[filled..])? {
+            0 => break,
+            read => filled += read,
+        }
+    }
+    Ok(filled)
 }
 
 fn codex_home_paths() -> Result<Vec<PathBuf>> {
@@ -575,6 +663,60 @@ mod tests {
         assert_eq!(
             filter_codex_usage_files(&archived_dir, std::slice::from_ref(&missing), &shared),
             vec![missing]
+        );
+    }
+
+    #[test]
+    fn mirrored_rollouts_extended_by_another_copy_are_pruned() {
+        let fixture = Fixture::new();
+        let compress = |path: String, text: &str| {
+            std::fs::write(
+                fixture.path(path),
+                zstd::stream::encode_all(text.as_bytes(), 3).unwrap(),
+            )
+            .unwrap();
+        };
+        let day = "sessions/2026/11/20";
+        fixture.write_file(format!("{day}/compressed.jsonl"), "a\n");
+        compress(format!("{day}/compressed.jsonl.zst"), "a\nb\n");
+        fixture.write_file(format!("{day}/restored.jsonl"), "a\nb\n");
+        compress(format!("{day}/restored.jsonl.zst"), "a\n");
+        fixture.write_file(format!("{day}/archived.jsonl"), "a\n");
+        fixture.write_file("archived_sessions/2026/11/20/archived.jsonl", "a\nb\n");
+        fixture.write_file(format!("{day}/same.jsonl"), "a\n");
+        compress(format!("{day}/same.jsonl.zst"), "a\n");
+        fixture.write_file(format!("{day}/diverged.jsonl"), "a\nc\n");
+        compress(format!("{day}/diverged.jsonl.zst"), "a\nb\n");
+        fixture.write_file(format!("{day}/broken.jsonl"), "a\n");
+        fixture.write_file(format!("{day}/broken.jsonl.zst"), "not zstd");
+
+        assert_eq!(
+            prune_superseded_rollouts(fixture.root()),
+            Vec::<String>::new()
+        );
+
+        let mut left = Vec::new();
+        for dir in [day, "archived_sessions/2026/11/20"] {
+            let mut names = ccusage_test_support::read_fixture_dir(&fixture.path(dir))
+                .unwrap()
+                .map(|entry| format!("{dir}/{}", entry.unwrap().file_name().to_string_lossy()))
+                .collect::<Vec<_>>();
+            names.sort();
+            left.extend(names);
+        }
+        assert_eq!(
+            left,
+            [
+                format!("{day}/broken.jsonl"),
+                format!("{day}/broken.jsonl.zst"),
+                format!("{day}/compressed.jsonl.zst"),
+                format!("{day}/diverged.jsonl"),
+                format!("{day}/diverged.jsonl.zst"),
+                format!("{day}/restored.jsonl"),
+                format!("{day}/same.jsonl"),
+                format!("{day}/same.jsonl.zst"),
+                "archived_sessions/2026/11/20/archived.jsonl".to_string(),
+            ]
         );
     }
 }

@@ -32,12 +32,41 @@ pub(crate) fn parse() -> Result<Option<Command>, ExitCode> {
     if let Command::All(unified) = &mut command {
         sources::resolve(unified, &args, &config).map_err(usage_error)?;
     }
+    if ccusage_cli::command_has_flag(&arg_strings, &crate::remote::REMOTE_FLAGS) {
+        resolve_remote_roots(&mut command)?;
+    }
     if let Command::Agent(ccusage_cli::StandardAgent::OpenCode, AgentCommand::Report(focused)) =
         &mut command
     {
         sources::resolve_opencode_claims(focused, &args, &config).map_err(usage_error)?;
     }
     Ok(Some(command))
+}
+
+fn resolve_remote_roots(command: &mut Command) -> Result<(), ExitCode> {
+    let agents = crate::remote::remote_agents(command);
+    let remote = if agents.is_empty() {
+        ccusage_cli::RemoteArgs::default()
+    } else {
+        command
+            .shared_mut()
+            .map(|shared| shared.remote.clone())
+            .unwrap_or_default()
+    };
+    crate::remote::validate(command, &remote).map_err(usage_error)?;
+    let roots = crate::remote::sync(&remote, agents).map_err(|message| {
+        ccusage_core::errln!("{message}");
+        ExitCode::FAILURE
+    })?;
+    if let Some(shared) = command.shared_mut() {
+        shared.remote.roots = roots.clone();
+    }
+    if let Command::All(unified) = command {
+        for source in unified.sources.values_mut() {
+            source.shared.remote.roots = roots.clone();
+        }
+    }
+    Ok(())
 }
 
 fn resolve_report_clock(command: &mut Command, clock: ReportClock) -> Result<(), String> {

@@ -39,6 +39,10 @@ pub(crate) fn post_json(url: &str, body: &str, timeout: Duration) -> io::Result<
 }
 
 fn default_cache_dir() -> Option<PathBuf> {
+    ccusage_cache_dir().map(|dir| dir.join("http-cache"))
+}
+
+pub(crate) fn ccusage_cache_dir() -> Option<PathBuf> {
     cache_dir_under(
         Environment::current()
             .var_os("XDG_CACHE_HOME")
@@ -54,7 +58,7 @@ fn cache_dir_under(xdg_cache_home: Option<PathBuf>, home: Option<PathBuf>) -> Op
             home.filter(|path| path.is_absolute())
                 .map(|home| home.join(".cache"))
         })
-        .map(|base| base.join("ccusage").join("http-cache"))
+        .map(|base| base.join("ccusage"))
 }
 
 fn fetch_json_with_cache_dir(
@@ -639,11 +643,11 @@ mod tests {
     fn cache_dir_prefers_xdg_then_home() {
         assert_eq!(
             cache_dir_under(Some(PathBuf::from("/xdg")), Some(PathBuf::from("/home/u"))),
-            Some(PathBuf::from("/xdg/ccusage/http-cache")),
+            Some(PathBuf::from("/xdg/ccusage")),
         );
         assert_eq!(
             cache_dir_under(None, Some(PathBuf::from("/home/u"))),
-            Some(PathBuf::from("/home/u/.cache/ccusage/http-cache")),
+            Some(PathBuf::from("/home/u/.cache/ccusage")),
         );
         assert_eq!(cache_dir_under(Some(PathBuf::from("relative")), None), None);
     }

@@ -38,7 +38,7 @@ pub(super) fn load_groups_with_diagnostics(
     diagnostics: &Diagnostics,
 ) -> Result<(BTreeMap<String, CodexGroup>, bool)> {
     load_groups_from_sources_with_diagnostics(
-        &paths::codex_usage_sources()?,
+        &paths::codex_report_sources(shared)?,
         shared,
         kind,
         WeekDay::Monday,

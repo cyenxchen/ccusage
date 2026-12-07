@@ -23,7 +23,10 @@ in
           src = testSrc;
           sourceRoot = "source/rust";
           cargoLock = root + /rust/Cargo.lock;
-          nativeBuildInputs = commonArgs.nativeBuildInputs or [ ] ++ [ pkgs.jq ];
+          nativeBuildInputs = commonArgs.nativeBuildInputs or [ ] ++ [
+            pkgs.jq
+            pkgs.rsync
+          ];
           inherit (testArtifacts) cargoArtifacts;
           passthru = { inherit (testArtifacts) cargoArtifacts; };
           doCheck = true;

@@ -78,6 +78,8 @@ OPTIONS:
   --no-cost                            Hide cost information in table and JSON output (default: false)
   --color                              Enable colored output. FORCE_COLOR=1 has the same effect. (default: auto)
   --no-color                           Disable colored output. NO_COLOR=1 has the same effect. (default: auto)
+  --host <host>                        Also read Claude Code and Codex logs from this ssh host (repeatable), synced with rsync into the ccusage cache
+  --host-dir <host-dir>                Remote data directories of a --host: <host>:<claude|codex>=<path>[,<path>]
   --config <config>                    Path to configuration file (default: auto-discovery)
   -h, --help                           Display this help message
   -v, --version                        Display this version

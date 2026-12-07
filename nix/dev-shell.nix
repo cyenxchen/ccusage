@@ -52,6 +52,7 @@
             gitleaks
             renovate
             jq
+            rsync
             git
             git-wt
             gh

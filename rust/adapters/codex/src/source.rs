@@ -40,7 +40,7 @@ fn load_rows(request: &LoadRequest<'_>) -> Result<LoadedRows> {
     let shared = request.shared;
     let diagnostics = Diagnostics::new("codex");
     let report_pricing = request.pricing_or_load();
-    let sources = crate::paths::codex_usage_sources()?;
+    let sources = crate::paths::codex_report_sources(shared)?;
     let pricing = report_pricing.get();
     let speed = resolve_codex_speed(request.options.codex_speed);
 

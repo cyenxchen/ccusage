@@ -22,10 +22,29 @@ use crate::{
 use ccusage_adapter_common::{read_discovered_paths, visit_usage_files as visit_usage_files_in};
 use ccusage_core::parallel::spawn_scoped_worker;
 
-pub(crate) fn claude_paths() -> Result<Vec<PathBuf>> {
+pub(crate) fn claude_paths(shared: &SharedArgs) -> Result<Vec<PathBuf>> {
+    let remote = &shared.remote;
+    let mut paths = if remote.reads_local() {
+        local_claude_paths(!remote.roots.claude.is_empty())?
+    } else {
+        Vec::new()
+    };
+    paths.extend(
+        remote
+            .roots
+            .claude
+            .iter()
+            .filter(|path| path.join("projects").is_dir())
+            .cloned(),
+    );
+    Ok(paths)
+}
+
+fn local_claude_paths(has_remote: bool) -> Result<Vec<PathBuf>> {
     let (env_value, dirs) = match home::claude_config_dirs() {
         home::ClaudeConfigDirs::Env { value, dirs } => (Some(value), dirs),
         home::ClaudeConfigDirs::Default(dirs) => (None, dirs),
+        home::ClaudeConfigDirs::NoHome if has_remote => return Ok(Vec::new()),
         home::ClaudeConfigDirs::NoHome => return Err(cli_error("home directory is not set")),
     };
     let paths: Vec<PathBuf> = dirs

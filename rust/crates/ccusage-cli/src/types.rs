@@ -188,6 +188,7 @@ pub struct SharedArgs {
     pub no_cost: bool,
     pub pricing_overrides: BTreeMap<String, PricingOverride>,
     pub pi_stores: Vec<NamedPiStore>,
+    pub remote: crate::RemoteArgs,
 }
 
 impl SharedArgs {

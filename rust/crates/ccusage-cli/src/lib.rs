@@ -3,6 +3,7 @@ mod date;
 pub mod home;
 mod limits;
 mod options;
+mod remote;
 mod types;
 
 pub use agents::{
@@ -13,6 +14,9 @@ pub use ccusage_environment as environment;
 pub use date::{DateBound, DayLabel, IsoDate, parse_digits, weekday_from_epoch_days};
 pub use limits::{ContextThresholds, SessionLength, TokenLimit};
 pub use options::{OptionArity, command_has_flag, command_tokens, is_shared_flag, option_arity};
+pub use remote::{
+    HostDir, RemoteAgent, RemoteArgs, RemoteRoots, host_cache_label, validate_ssh_target,
+};
 pub use types::{
     AgentCommand, AgentCommandArgs, AgentOptions, AgentReportKind, BlocksArgs, ClaudeReport,
     CliConfig, CodexSpeed, CodexStatuslineArgs, ColorChoice, Command, CostMode, CostSource,

@@ -27,6 +27,7 @@ mod test_support;
 use ccusage_adapter_common::source::ReportPricing;
 use ccusage_core::cli::AgentCommandArgs;
 
+pub use paths::prune_superseded_rollouts;
 pub use report::calculate_group_cost;
 pub use source::SOURCE;
 #[doc(hidden)]
@@ -45,7 +46,7 @@ use session_id::{
 pub fn run(args: AgentCommandArgs) -> Result<()> {
     let shared = args.shared;
     let report_pricing = ReportPricing::for_load(&shared, None);
-    let sources = paths::codex_usage_sources()?;
+    let sources = paths::codex_report_sources(&shared)?;
     let pricing = report_pricing.get();
     let diagnostics = ccusage_core::Diagnostics::new("codex");
     let (mut groups, _) = aggregate::load_groups_from_sources_with_diagnostics(

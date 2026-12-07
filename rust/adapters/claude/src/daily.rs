@@ -53,7 +53,7 @@ pub(super) fn load_daily_entries(
     project_filter: Option<&str>,
     diagnostics: &Diagnostics,
 ) -> Result<DailyEntries> {
-    let paths = claude_paths()?;
+    let paths = claude_paths(shared)?;
     let context = UsageLoadContext::new(shared);
     let projects_roots = projects_roots(&paths);
     let mut pruned = Vec::new();

@@ -247,7 +247,7 @@ fn load_entries_with_mode(
     diagnostics: &Diagnostics,
     mode: CostMode,
 ) -> Result<DedupedEntries> {
-    let paths = claude_paths()?;
+    let paths = claude_paths(shared)?;
     debug_log(
         shared,
         format!(

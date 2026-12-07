@@ -1,6 +1,9 @@
 use std::num::NonZeroU32;
 
-use ccusage_cli::{ColorChoice, CostMode, DateBound, SharedArgs, SortOrder, is_shared_flag};
+use ccusage_cli::{
+    ColorChoice, CostMode, DateBound, HostDir, SharedArgs, SortOrder, is_shared_flag,
+    validate_ssh_target,
+};
 
 use super::values::{parse_cost_mode, parse_date_bound, parse_last_periods, parse_sort_order};
 use crate::arg_parser::ArgParser;
@@ -50,6 +53,9 @@ pub(super) enum SharedFlag {
     Compact,
     SingleThread,
     NoCost,
+    Host(String),
+    HostDir(HostDir),
+    NoLocal,
 }
 
 impl SharedFlag {
@@ -71,6 +77,13 @@ impl SharedFlag {
             Self::Compact => shared.compact = true,
             Self::SingleThread => shared.single_thread = true,
             Self::NoCost => shared.no_cost = true,
+            Self::Host(target) => {
+                if !shared.remote.hosts.contains(&target) {
+                    shared.remote.hosts.push(target);
+                }
+            }
+            Self::HostDir(dir) => shared.remote.host_dirs.push(dir),
+            Self::NoLocal => shared.remote.no_local = true,
         }
     }
 }
@@ -111,6 +124,13 @@ pub(super) fn read_shared_flag(parser: &mut ArgParser) -> Result<SharedFlag, Str
         "--compact" => SharedFlag::Compact,
         "--single-thread" => SharedFlag::SingleThread,
         "--no-cost" => SharedFlag::NoCost,
+        "--host" => {
+            let target = parser.value_for("--host")?;
+            validate_ssh_target(&target)?;
+            SharedFlag::Host(target)
+        }
+        "--host-dir" => SharedFlag::HostDir(HostDir::parse(&parser.value_for("--host-dir")?)?),
+        "--no-local" => SharedFlag::NoLocal,
         flag => return Err(format!("Unknown option '{flag}'")),
     })
 }

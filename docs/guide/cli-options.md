@@ -165,6 +165,32 @@ ccusage daily --config ./my-config.json
 ccusage monthly --config /path/to/team-config.json
 ```
 
+### Remote Hosts
+
+Add Claude Code and Codex usage from other machines over ssh. The unified report and the `claude` and `codex` reports accept these options; the unified report still reads every other agent from this machine only.
+
+```bash
+# This machine plus two ssh hosts
+ccusage daily --host devbox --host me@build01
+
+# Only the remote hosts
+ccusage claude monthly --no-local --host devbox
+
+# Remote data outside the default directories
+ccusage codex daily --host build01 --host-dir build01:codex=/srv/codex
+ccusage claude daily --host build01 --host-dir build01:claude=/data/claude,~/.claude
+```
+
+Each run copies the remote usage logs with `rsync` into `$XDG_CACHE_HOME/ccusage/hosts/<host>/` (`~/.cache/ccusage/hosts/<host>/` by default) and reports them together with local logs, so a request copied between machines counts once. Only usage logs of the agents the report reads are copied: Claude Code `projects/**/*.jsonl` under `~/.claude` and `~/.config/claude`, and Codex `sessions/` and `archived_sessions/` rollouts under `~/.codex`. These logs contain full conversation text; the cache directory is created with owner-only permissions, and logs deleted on the remote host stay in the cache until you remove it. The exception is a Codex rollout that the remote host compressed, restored, or archived after it was synced: the cached older copy is removed once the newer copy that continues it is synced.
+
+- `--host <host>` takes an ssh host alias or `user@host`. Ports, keys, and jump hosts come from `~/.ssh/config`. `rsync` must be installed on both machines, and ssh may prompt for a password or host key. Each synced directory uses its own ssh connection, so a host that asks for a password asks more than once unless `ControlMaster` in `~/.ssh/config` shares one connection.
+- `--host-dir <host>:<claude|codex>=<path>[,<path>]` replaces that agent's default directories on one host. A path is absolute or relative to the remote home. A Claude path is a config directory containing `projects/` or the `projects/` directory itself; a Codex path is a Codex home or its `sessions/` or `archived_sessions/` directory. Remote `CLAUDE_CONFIG_DIR` and `CODEX_HOME` settings are not read.
+- A symlink at one of these directories, such as a dotfiles-managed `~/.codex`, `~/.config/claude`, or `~/.claude/projects`, is followed. Symlinks inside `projects/`, `sessions/`, and `archived_sessions/` are not followed.
+- `--no-local` skips this machine's logs. It is available on `claude` and `codex` reports.
+- A host that cannot be reached is reported on stderr, and its previously synced logs are used.
+- `--offline` applies to pricing data only; hosts are still synced over ssh.
+- The remote Codex `config.toml` is not copied, so remote Codex usage without a recorded service tier is priced at the Standard tier. Use `--speed` to override it.
+
 ## Command-Specific Options
 
 ### Unified Report Options

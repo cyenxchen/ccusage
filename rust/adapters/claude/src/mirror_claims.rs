@@ -30,7 +30,7 @@ pub(super) fn read_claiming_files<E: DedupEntry + Send>(
     diagnostics: &Diagnostics,
     read_report: impl Fn(&Path, Option<&Path>) -> Vec<E> + Sync,
 ) -> Result<ClaimingFiles<E>> {
-    let paths = claude_paths()?;
+    let paths = claude_paths(shared)?;
     let roots = projects_roots(&paths);
     let mut files = Vec::new();
     visit_usage_files(&paths, None, &mut |file| files.push(file), diagnostics);
@@ -91,7 +91,7 @@ pub(super) fn scan_windowed_sessions(
     shared: &SharedArgs,
     diagnostics: &Diagnostics,
 ) -> Result<MainThreadSessions> {
-    let paths = claude_paths()?;
+    let paths = claude_paths(shared)?;
     let roots = projects_roots(&paths);
     let read = |file: &PathBuf| {
         read_claim_entries(file, containing_projects_root(file, &roots), diagnostics)
@@ -126,6 +126,7 @@ fn windowed_sessions(files: Files<ClaimEntry>, shared: &SharedArgs) -> MainThrea
 }
 
 pub(super) fn find_unbounded_sessions(
+    shared: &SharedArgs,
     selected_project: Option<&str>,
     pending: &mut NativeSessions,
     found: &mut MainThreadSessions,
@@ -134,7 +135,7 @@ pub(super) fn find_unbounded_sessions(
     if pending.is_empty() {
         return Ok(());
     }
-    let paths = claude_paths()?;
+    let paths = claude_paths(shared)?;
     let roots = projects_roots(&paths);
     let mut visited = HashSet::new();
     let names: Vec<_> = pending
